@@ -38,6 +38,8 @@ export const SQUAWK = { 7500: 'Hijacking', 7600: 'Radio failure', 7700: 'General
 // Codurile de urgență din lista mondială (OpenSky) sunt des greșite. Contează doar dacă ultima poziție vine de la adsb.fi sau adsb.lol și are încă semnalul.
 export const confirmed = a => !!a.raw && !/^os/.test(a.src || '');
 export const alertCode = a => SQUAWK[a.sq] && confirmed(a) ? a.sq : '';
+// Datele brute au uneori altitudini sau viteze imposibile: doar valorile plauzibile intră la recorduri (alt în metri, gs în m/s).
+export const sane = a => !a.gnd && a.alt > 0 && a.alt <= 18000 && a.gs <= 390 && !(a.alt > 11000 && a.gs < 80) && !(a.alt > 1000 && a.gs < 30 && a.kind !== 'heli');
 // Starea de urgență transmisă de avion (câmpul „emergency” din ADS-B)
 export const EMERGENCY = { general: 'General emergency', lifeguard: 'Medical flight', minfuel: 'Low on fuel', nordo: 'Radio failure', unlawful: 'Unlawful interference', downed: 'Aircraft down' };
 export const SRC = { adsb_icao: 'ADS-B', adsb_icao_nt: 'ADS-B', adsb_other: 'ADS-B', adsr_icao: 'ADS-R', tisb_icao: 'TIS-B', tisb_other: 'TIS-B', mlat: 'MLAT, worked out from several receivers', mode_s: 'Mode S', adsc: 'ADS-C, by satellite', os0: 'ADS-B', os1: 'ASTERIX', os2: 'MLAT, worked out from several receivers', os3: 'FLARM' };

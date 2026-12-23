@@ -1,7 +1,7 @@
 // Modul televizor: scară mare, ceas, ecran care nu adoarme, navigare din telecomandă
 // și un pilot automat care ține imaginea vie când nu se uită nimeni la comenzi.
 // Parametri: ?tv pornește modul, ?tv=0 îl oprește, ?auto=5 scurtează așteptarea pilotului (secunde, implicit 45).
-import { RAD, R_KM, alertCode, gcDist, posAt } from './info.js';
+import { RAD, R_KM, alertCode, sane, gcDist, posAt } from './info.js';
 import { wrap } from './scene.js';
 
 const doc = document.documentElement, $ = i => document.getElementById(i), Q = new URLSearchParams(location.search);
@@ -98,7 +98,7 @@ const P = {}, O = {};
 function pick() {
   const { S, sc } = self.cer, now = S.src.now(), W = sc.w, H = sc.h, out = [];
   for (const a of S.list) {
-    if (a.gnd || a.gs < 60 || shown.includes(a.id) || a.alt < (alertCode(a) ? 600 : 3000)) continue;
+    if (!sane(a) || a.gs < 60 || shown.includes(a.id) || a.alt < (alertCode(a) ? 600 : 3000)) continue;
     const far = a.route?.ok ? gcDist(a.route.from.lon, a.route.from.lat, a.route.to.lon, a.route.to.lat) * R_KM : 0;
     let s = alertCode(a) ? 50 : 0; if (HEAVY.test(a.type || '')) s += 4; else if (a.cat === 'A5') s += 2; if (far > 8000) s += 3; if (a.alt > 12500) s += 2; if (a.gs > 285) s += 2; if (a.mil) s += 2; if (!s) continue; if (a.al) s += 2; // la zborurile de companie, ruta se știe de obicei
     if (a.eta && a.eta - now < 1800) continue; // zborurile simulate pe cale să aterizeze

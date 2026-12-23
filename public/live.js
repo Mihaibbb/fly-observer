@@ -53,11 +53,14 @@ export class Live {
   // se reface la fiecare poziție nouă: ruta e bună, avionul e departe de ea ('far') sau se îndepărtează de destinație ('away')
   check(ac) { const r = ac.route; r.why = mismatch(ac, r.from, r.to); r.ok = !r.why; }
   // toate detaliile unui avion selectat
+  // Zborul (rută, avion, poză) vine de obicei sub o secundă; urma lui poate dura mult când OpenSky nu răspunde, așa că sosește separat, prin onTrail.
   async detail(ac) {
-    const cs = /^[A-Z0-9]{3,8}$/.test(ac.cs || '') ? ac.cs : '', q = `hex=${ac.id}` + (cs ? `&cs=${cs}` : ''); const [m, t] = await Promise.allSettled([this.get('flight?' + q), this.get('track?hex=' + ac.id)]);
-    if (m.status === 'fulfilled') { const d = m.value; ac.info = d.aircraft || null; ac.photo = d.photo || null; if (d.aircraft) { ac.reg ||= d.aircraft.registration; ac.type ||= d.aircraft.icao_type; } const f = d.route;
-      if (f && f.origin && f.destination) { const mk = p => this.by.get(p.iata_code) || ({ iata: p.iata_code, icao: p.icao_code, name: p.name, city: p.municipality, iso: p.country_iso_name, lat: p.latitude * RAD, lon: p.longitude * RAD, elev: p.elevation }); const from = mk(f.origin), to = mk(f.destination); ac.iataNo = f.callsign_iata; ac.alName = f.airline?.name; ac.route = { from, to }; this.check(ac); } }
-    if (t.status === 'fulfilled' && t.value.path?.length > 1) ac.trail = t.value.path.map(p => [p[2] * RAD, p[1] * RAD, p[3] || 0, p[0]]).concat(ac.trail.filter(p => p[3] > t.value.path[t.value.path.length - 1][0]));
+    const cs = /^[A-Z0-9]{3,8}$/.test(ac.cs || '') ? ac.cs : '', q = `hex=${ac.id}` + (cs ? `&cs=${cs}` : '');
+    this.get('track?hex=' + ac.id).then(({ path: p }) => { if (!(p?.length > 1)) return; const end = p[p.length - 1][0]; ac.trail = p.map(p => [p[2] * RAD, p[1] * RAD, p[3] || 0, p[0]]).concat(ac.trail.filter(p => p[3] > end)); this.onTrail?.(ac); }).catch(() => { });
+    try {
+      const d = await this.get('flight?' + q); ac.info = d.aircraft || null; ac.photo = d.photo || null; if (d.aircraft) { ac.reg ||= d.aircraft.registration; ac.type ||= d.aircraft.icao_type; } const f = d.route;
+      if (f && f.origin && f.destination) { const mk = p => this.by.get(p.iata_code) || ({ iata: p.iata_code || p.icao_code, icao: p.icao_code, name: p.name, city: p.municipality, iso: p.country_iso_name, lat: p.latitude * RAD, lon: p.longitude * RAD, elev: p.elevation }); const from = mk(f.origin), to = mk(f.destination); ac.iataNo = f.callsign_iata; ac.alName = f.airline?.name; ac.route = { from, to }; this.check(ac); }
+    } catch { }
     ac.asked = true; return ac;
   }
   async refresh(ac) { const j = await this.get('plane?hex=' + ac.id); if (j.ac?.length) { this.addRaw(j.ac, j.now); this.changed = true; } }

@@ -9,8 +9,8 @@ const doc = document.documentElement, now = () => performance.now();
 
 // --- butonul și subtitrarea ---
 const dock = document.createElement('section'); dock.id = 'voce'; dock.setAttribute('aria-label', 'Voice guide');
-dock.innerHTML = `<div class="v-text"><p class="v-om"></p><p class="v-el"><span class="v-prev"></span> <span class="v-now"></span></p></div><p class="v-msg" role="status"></p>
-<div class="v-bar"><button type="button" class="v-wake" role="switch" aria-checked="false" aria-label="Wake phrase “Hey, Flyer”" title="While this is on, your browser's speech service listens to the room for “Hey, Flyer”." hidden><i></i><span>Wake phrase</span></button>
+dock.innerHTML = `<div class="v-text"><p class="v-om"></p><p class="v-el"><span class="v-prev"></span> <span class="v-now"></span></p></div><p class="v-msg" role="status"></p><p class="v-note" role="status"></p>
+<div class="v-bar"><button type="button" class="v-wake" role="switch" aria-checked="false" aria-label="Wake phrase “Hey, Flyer”" title="While this is on, your browser's speech service listens to the room for “Hey, Flyer”." hidden><i></i><span>Wake<b> phrase</b></span></button>
 <button type="button" class="v-btn"><i class="v-ring"></i><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11.500" rx="3"/><path d="M5.500 11.500a6.500 6.500 0 0 0 13 0M12 18v3"/><path class="v-cut" d="M4 4l16 16"/></svg><span class="v-wave" aria-hidden="true"><i></i><i></i><i></i><i></i></span></button>
 <p class="v-cap"><b></b><small></small></p></div>`; // „small" e comanda de la tastatură
 const el = c => dock.querySelector('.v-' + c), btn = el('btn'), text = el('text');
@@ -19,15 +19,15 @@ const CAP = { off: 'Ask Flyer', connecting: 'Connecting…', listening: 'Listeni
 function set(state) {
   if (voice.state === state) return; const was = voice.state; voice.state = state; doc.dataset.voice = state; const on = state !== 'off' && state !== 'error';
   btn.setAttribute('aria-label', on ? 'End the conversation' : 'Ask Flyer'); btn.setAttribute('aria-pressed', on); caption();
-  if (state !== 'error') { clearTimeout(errT); el('msg').textContent = ''; } if (!on) { voice.level = 0; if (was && was !== 'off' && was !== 'error') wake.rest = now() + REST; } wake.sync();
+  if (state !== 'error') { clearTimeout(errT); el('msg').textContent = ''; } if (on) note(''); if (!on) { voice.level = 0; if (was && was !== 'off' && was !== 'error') wake.rest = now() + REST; } wake.sync();
 }
 function caption() { // cât timp fraza de trezire chiar e ascultată, ea e îndemnul principal
   const s = voice.state, say = s === 'off' && wake.live; el('cap').firstChild.textContent = say ? 'Say “Hey, Flyer”' : CAP[s];
   el('cap').lastChild.innerHTML = say ? 'or press <kbd>Space</kbd>' : s === 'off' ? '<kbd>Space</kbd>' : s === 'error' ? '<kbd>Space</kbd> to try again' : '<kbd>Space</kbd> to stop'; dock.classList.toggle('armed', say);
 }
-let errT = 0;
+let errT = 0, noteT = 0;
 function fail(msg) { set('error'); el('msg').textContent = msg; hideText(); clearTimeout(errT); errT = setTimeout(() => { if (voice.state === 'error') set('off'); }, 10000); }
-function note(msg) { if (voice.state !== 'off') return; el('msg').textContent = msg; clearTimeout(errT); errT = setTimeout(() => { el('msg').textContent = ''; }, 12000); } // o informare, nu o eroare: starea rămâne „off"
+function note(msg) { el('note').textContent = msg; clearTimeout(noteT); if (msg) noteT = setTimeout(note, 12000, ''); } // un rând mic lângă buton, nu o eroare: starea rămâne „off"
 
 // Subtitrarea: textul întreg vine când agentul începe să vorbească, așa că îl împart în replici scurte
 // și le înaintez după cât a vorbit. Ritmul (litere pe secundă) se corectează după fiecare răspuns.
@@ -68,12 +68,12 @@ const config = async () => {
 const microphone = () => navigator.mediaDevices.getUserMedia({ audio: true }).catch(e => {
   throw oops(/NotAllowed|Security/.test(e.name) ? 'The microphone is blocked. Allow it for this page in the browser settings, then try again.' : /NotFound|Overconstrained/.test(e.name) ? 'No microphone found. Connect one and try again.' : 'The microphone won’t start. Another app may be using it; close that app and try again.');
 });
-const explain = m => /quota|credit|limit/i.test(m) ? 'The ElevenLabs account has no voice minutes left.' : /authenticat|authoriz|\b40[13]\b/i.test(m) ? 'ElevenLabs refused the conversation. Either the account is out of minutes, or the agent is private and the server has no key.' : navigator.onLine === false ? 'The internet connection dropped. Try again when it is back.' : '';
+const explain = m => /origin/i.test(m) ? 'Flyer can’t be used from this web address. It works at fly-observer.vercel.app and on localhost.' : /quota|credit|limit/i.test(m) ? 'The ElevenLabs account has no voice minutes left.' : /authenticat|authoriz|\b40[13]\b/i.test(m) ? 'ElevenLabs refused the conversation. Either the account is out of minutes, or the agent is private and the server has no key.' : navigator.onLine === false ? 'The internet connection dropped. Try again when it is back.' : '';
 const SILENT = 'Flyer isn’t answering right now. Try again in a few seconds.', CUT = 'The conversation was cut off. Start it again.';
 
 async function start(byWake) {
   if (voice.state !== 'off' && voice.state !== 'error') return;
-  const me = ses = { conv: null, mode: 'listening', quietAt: 0, talkAt: now(), answering: true, waiting: false, waitAt: 0, busy: 0, seen: '', want: '', wantAt: 0, woken: byWake === true, heard: false };
+  const me = ses = { conv: null, mode: 'listening', quietAt: 0, talkAt: now(), answering: true, waiting: false, waitAt: 0, busy: 0, seen: '', want: '', wantAt: 0, woken: byWake === true, heard: false, loudAt: 0, loud: false, hushed: false };
   const live = () => ses === me, mine = f => (...a) => { if (live()) f(...a); }; let mic = null;
   const call = name => async params => {
     if (!live()) return '{"error":"The conversation has ended."}'; me.busy++; if (me.mode !== 'speaking') set('thinking');
@@ -88,7 +88,7 @@ async function start(byWake) {
     const session = Conversation.startSession({
       ...(cfg.conversationToken ? { conversationToken: cfg.conversationToken } : { agentId: cfg.agentId }), connectionType: 'webrtc', clientTools: Object.fromEntries(Object.keys(tools).map(k => [k, call(k)])),
       onMessage: mine(m => m.role === 'user' ? heard(me, m.message) : agentSays(m.message)),
-      onModeChange: mine(m => { me.mode = m.mode; if (m.mode === 'speaking') { if (voice.state !== 'speaking') burst = 0; me.waiting = false; set('speaking'); } else me.quietAt = now(); }),
+      onModeChange: mine(m => { me.mode = m.mode; me.hushed = false; if (m.mode === 'speaking') { if (voice.state !== 'speaking') burst = 0; me.loudAt = now(); me.waiting = false; set('speaking'); } else me.quietAt = now(); }),
       onInterruption: mine(() => { me.mode = 'listening'; me.quietAt = 0; hideText(); }),
       onAgentToolResponse: mine(t => { if (t.tool_name === 'skip_turn') me.waiting = false; }),
       onDisconnect: mine(d => { console.info('[voice] ended:', d.reason, d.message || d.closeReason || ''); ses = null; if (d.reason === 'error') fail(explain(`${d.message} ${d.closeReason || ''}`) || CUT); else { finishText(); set('off'); } }),
@@ -113,7 +113,9 @@ function frame() {
   const t = now(), dt = Math.min(.1, (t - lastF) / 1000), s = voice.state, conv = ses?.conv; lastF = t;
   if (hideAt && t > hideAt) hideText();
   if (s === 'off' || s === 'error') { if (hideAt) requestAnimationFrame(frame); return; } requestAnimationFrame(frame); self.cer?.act();
-  if (!conv) return; const raw = s === 'speaking' ? conv.getOutputVolume() : s === 'listening' ? conv.getInputVolume() : 0, v = Math.max(0, Math.min(1, (raw - .04) * 2.2));
+  if (!conv) return; const me = ses, out = s === 'speaking' || me.hushed ? conv.getOutputVolume() : 0; if (out > .02) { me.loudAt = t; me.loud = true; }
+  if (me.hushed && out > .06) { me.hushed = false; me.mode = 'speaking'; me.waiting = false; burst = 0; set('speaking'); return; } // vocea a revenit fără ca SDK-ul să anunțe
+  const raw = s === 'speaking' ? out : s === 'listening' ? conv.getInputVolume() : 0, v = Math.max(0, Math.min(1, (raw - .04) * 2.2));
   voice.level += (v - voice.level) * (1 - Math.exp(-dt / (v > voice.level ? .05 : .22))); dock.style.setProperty('--nivel', voice.level.toFixed(3));
   if (s === 'speaking') { burst += dt; advance(dt); } step(t);
 }
@@ -121,7 +123,9 @@ function step(t) {
   const me = ses, s = voice.state; if (!me?.conv) return;
   if (s === 'speaking') {
     if (me.answering) me.talkAt = t;
-    if (me.mode !== 'speaking' && t - me.quietAt > 600) { if (total > 40 && burst > 3) cps = Math.max(11, Math.min(20, cps * .6 + total / burst * .4)); finishText(); const more = me.busy || me.waiting; set(more ? 'thinking' : 'listening'); if (!more) me.answering = false; }
+    // SDK-ul anunță uneori târziu că agentul a tăcut; dacă nivelul lui e zero de o secundă, credem nivelul (doar dacă l-am văzut măcar o dată mișcându-se)
+    const hush = me.loud ? t - me.loudAt : 0, spoke = burst - hush / 1000;
+    if (me.mode !== 'speaking' && t - me.quietAt > 600 || hush > 1000) { if (me.mode === 'speaking') { me.mode = 'listening'; me.hushed = true; } if (total > 40 && spoke > 3) cps = Math.max(11, Math.min(20, cps * .6 + total / spoke * .4)); finishText(); const more = me.busy || me.waiting; set(more ? 'thinking' : 'listening'); if (!more) me.answering = false; }
   } else if (s === 'thinking' && !me.busy && (!me.waiting || t - me.waitAt > 12000)) { me.waiting = false; set('listening'); }
   else if (s === 'listening') {
     if (me.busy || me.waiting) set('thinking'); // o trezire din greșeală nu ține convorbirea deschisă: dacă nu s-a auzit nicio întrebare, se încheie repede
@@ -140,18 +144,22 @@ const FLYER = '(?:fl[iy]ers?|fly ?(?:her|er|are))', SURE = new RegExp(`\\b(?:hey
 const MAYBE = new RegExp(`^(?:(?:hey|hay|ay) (?:fires?|fryer|friar|fly|flowers?|flour|flare)|(?:a|ay|eh|ey|he|hate) ${FLYER}|(?:hi )?fl[iy]er)(?:$| (?:what|which|where|who|how|why|when|can|could|do|does|show|take|tell|find|follow|zoom|go|give|open|close|stop|switch|please|is (?:this|that|it|there)|are there)\\b)`);
 const words = t => t.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 const wake = {
-  Rec: self.SpeechRecognition || self.webkitSpeechRecognition, on: false, live: false, rec: null, fails: 0, timer: 0, calm: 0, rest: 0,
-  // „0": oprită de om; „n": browserul nu poate; „x": microfonul a fost refuzat, deci revine singură când îl permite. Pe Android e oprită implicit: sistemul scoate un sunet la fiecare repornire, adică la câteva secunde.
+  Rec: self.SpeechRecognition || self.webkitSpeechRecognition, on: false, live: false, rec: null, fails: 0, timer: 0, calm: 0, rest: 0, given: false, // given: a renunțat pe pagina asta
+  // Implicit ascultă doar în modul televizor; în rest pornește după prima convorbire sau de la comutator, ca un vizitator să nu se trezească întrebat de microfon.
+  // Ce s-a ales se ține minte: „1" pornită, „0" oprită de om, „n" browserul nu poate, „x" microfonul e refuzat (revine singură când e permis).
+  // Pe telefoanele cu Android nu pornește singură: acolo recunoașterea repornește la câteva secunde, cu un sunet de sistem.
   get saved() { try { return localStorage.getItem('cer.heyflyer'); } catch { return null; } }, set saved(v) { try { localStorage.setItem('cer.heyflyer', v); } catch { } },
   init() {
-    if (!this.Rec || !self.isSecureContext) return; el('wake').hidden = false; this.turn(this.saved ? this.saved === '1' : !/Android/.test(navigator.userAgent));
+    if (!this.Rec || !self.isSecureContext) return; el('wake').hidden = false; this.turn(this.saved ? this.saved === '1' : this.tv);
+    new MutationObserver(() => { if (!this.saved && !this.given && this.on !== this.tv) this.turn(this.tv); }).observe(doc, { attributes: true, attributeFilter: ['class'] });
     // browserul cere un gest înainte de microfon și sunet: ascultarea începe la prima tastă sau apăsare
     const GO = ['keydown', 'pointerup', 'click'], go = () => { if (!this.touched) return; for (const e of GO) removeEventListener(e, go, true); this.sync(); }; if (!this.touched) for (const e of GO) addEventListener(e, go, true);
   },
+  get tv() { return doc.classList.contains('tv'); },
   get touched() { return navigator.userActivation?.hasBeenActive ?? true; },
   turn(on) { this.on = on; this.fails = 0; el('wake').setAttribute('aria-checked', on); this.sync(); },
-  allowed() { if (this.saved === 'x') { this.saved = '1'; this.turn(true); } },
-  lost(msg, why) { if (why) this.saved = why; this.turn(false); note(msg); },
+  allowed() { if (this.Rec && (this.saved === 'x' || !this.saved && (this.tv || !/Android/.test(navigator.userAgent)))) { this.saved = '1'; this.turn(true); } }, // o convorbire a pornit, deci microfonul e permis
+  lost(msg, why) { this.given = true; if (why) this.saved = why; this.turn(false); note(msg); },
   sync() {
     clearTimeout(this.timer); if (this.on && this.touched && voice.state === 'off' && !document.hidden) { if (!this.rec) this.timer = setTimeout(() => this.listen(), Math.max(this.fails ? Math.min(60000, 1000 * 2 ** this.fails) : 300, this.rest - now())); return; }
     clearTimeout(this.calm); const r = this.rec; this.rec = null; if (r) r.onresult = r.onstart = r.onerror = r.onend = null; try { r?.abort(); } catch { } this.show(false);
@@ -169,12 +177,12 @@ const wake = {
       tail = tail.trim(); if (SURE.test(tail)) heardPhrase(); else if (MAYBE.test(tail)) this.calm = setTimeout(heardPhrase, 700);
     };
     r.onerror = e => {
-      if (e.error === 'not-allowed') this.lost('“Hey, Flyer” is off because the microphone is blocked. Allow it for this page in the browser settings, then turn the wake phrase back on.', 'x');
-      else if (/service-not-allowed|language/.test(e.error)) this.lost('“Hey, Flyer” doesn’t work in this browser. Use the button or the space bar.', 'n');
-      else if (e.error === 'audio-capture') this.lost('No microphone found, so “Hey, Flyer” is off. Connect one, then turn the wake phrase back on.');
+      if (e.error === 'not-allowed') this.lost('Microphone blocked, so the wake phrase is off', 'x');
+      else if (/service-not-allowed|language/.test(e.error)) this.lost('The wake phrase doesn’t work in this browser', 'n');
+      else if (e.error === 'audio-capture') this.lost('No microphone found, so the wake phrase is off');
     };
     // browserul oprește singur ascultarea cam la un minut; dacă se oprește imediat, de mai multe ori, așteptăm din ce în ce mai mult
-    r.onend = () => { this.rec = null; this.fails = ok || now() - t0 > 5000 ? 0 : this.fails + 1; if (this.fails) this.show(false); if (this.fails > 7) this.lost('“Hey, Flyer” is off because the browser’s speech service doesn’t answer. Use the button or the space bar.'); else this.sync(); };
+    r.onend = () => { this.rec = null; this.fails = ok || now() - t0 > 5000 ? 0 : this.fails + 1; if (this.fails) this.show(false); if (this.fails > 7) this.lost('The wake phrase is off: speech service unavailable'); else this.sync(); };
     try { r.start(); } catch { r.onend(); }
   },
 };
@@ -183,7 +191,7 @@ const voice = self.cerVoice = { state: '', level: 0, start, stop, toggle, debug:
 if (self.cer) document.body.append(dock); // fără glob nu are ce explica
 set('off'); wake.init();
 btn.onclick = toggle; el('wake').onclick = () => { wake.saved = wake.on ? '0' : '1'; wake.turn(!wake.on); }; addEventListener('pagehide', stop);
-new ResizeObserver(() => dock.classList.toggle('narrow', dock.clientWidth < 60 * parseFloat(getComputedStyle(doc).fontSize))).observe(dock); // în loc de @container, care lipsește pe televizoarele mai vechi
+new ResizeObserver(() => { const w = dock.clientWidth / parseFloat(getComputedStyle(doc).fontSize); dock.classList.toggle('narrow', w < 60); dock.classList.toggle('tight', w < 50); }).observe(dock); // în loc de @container, care lipsește pe televizoarele mai vechi
 // Space vorbește cu Flyer, mai puțin într-un câmp de text sau pe un buton la care omul a ajuns din tastatură (acolo îl apasă).
 let byKeys = false; addEventListener('focusin', e => { try { byKeys = e.target.matches(':focus-visible'); } catch { byKeys = true; } }, true);
 addEventListener('keydown', e => {

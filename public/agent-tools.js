@@ -1,6 +1,6 @@
 // Uneltele agentului vocal: citesc și conduc aplicația prin self.cer (app.js).
 // Fiecare primește obiectul de parametri și întoarce un JSON scurt: chei și valori în engleză, numere rotunjite.
-import { RAD, R_KM, TYPES, SQUAWK, EMERGENCY, alertCode, confirmed, country, hm, clock, gcDist, posAt } from './info.js';
+import { RAD, R_KM, TYPES, SQUAWK, EMERGENCY, alertCode, confirmed, country, hm, clock, gcDist, posAt, sane } from './info.js';
 
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x)), sleep = ms => new Promise(r => setTimeout(r, ms));
 const to = (x, step) => Math.round(x / step) * step, km = rad => rad * R_KM, roundKm = d => d < 20 ? Math.round(d) : to(d, d < 200 ? 5 : 10);
@@ -117,8 +117,6 @@ const metres = a => a.gnd ? 0 : Math.max(0, to(a.alt, a.alt < 1000 ? 50 : 100)),
 const climb = a => a.gnd ? 'on the ground' : Math.abs(a.vr) < .8 ? 'level' : `${a.vr > 0 ? 'climbing' : 'descending'} at ${Math.round(Math.abs(a.vr))} m/s`;
 const ROSE = 'north north-east east south-east south south-west west north-west'.split(' '), toward = deg => ROSE[Math.round(((deg % 360) + 360) % 360 / 45) % 8];
 const ticket = a => { const n = cer().flightNo(a); return /^[A-Z0-9]{2}\d{1,4}$/.test(n || '') ? n : ''; }; // „LH8M" e indicativ radio, nu număr de pe bilet
-// Transponderele mai trimit și prostii: un avion de linie nu zboară la 30 km și nici cu 10 km/h la mare înălțime.
-const sane = a => !(a.alt > (/linie|marfa/.test(a.kind) ? 14500 : 15600) && a.kind !== 'mil') && !(a.alt > 3000 && a.gs < 15) && !(a.gs > 370 && a.kind !== 'mil');
 const CODE_NOTE = 'These are codes being transmitted, not confirmed events: a code can be sent by mistake, or appear for a few seconds while the pilot changes codes. Say what is transmitted, not what is happening.';
 // un zbor pe scurt; from = [lon, lat] de la care se măsoară distanța
 function brief(a, now, from) {
@@ -135,7 +133,7 @@ function full(a) {
     id: a.id, callsign: call(a), say_as: spoken(a), flight_number: ticket(a), airline: cer().alName(a), aircraft: model(a), registration: a.reg, registered_in: reg(a), kind: kindName(a.kind),
     status: gone ? (a.sim ? 'landed' : 'signal lost, last known position') : a.gnd ? 'on the ground' : landed(a, true) ? 'has probably landed; no longer transmitting' : age(a) > 300 ? 'airborne at the last signal; the current position is estimated' : 'in the air', emergency: sends(a) && `Transmitting ${sends(a)}. It can be sent by mistake.`,
     route: ok ? { from: port(r.from), to: port(r.to), length_km: roundKm(tot), done_percent: Math.round(clamp(1 - left / tot, 0, 1) * 100), left_km: roundKm(left), departed_at: a.sim ? clock(a.dep) : '', left_time: eta > 0 ? hm(eta) : '', arrives_at: eta > 0 ? (a.sim ? '' : 'around ') + clock(now + eta) : '' } : undefined,
-    route_note: ok ? '' : r ? 'The public database gives a route the aircraft is far from, so it is probably out of date. The real route is unknown.' : a.asked ? 'The route is not in the public database.' : 'The route has not been looked up yet; show_flight looks it up.',
+    route_note: ok ? '' : r ? 'The public database gives a route the aircraft is far from, so it is probably out of date. The real route is unknown.' : a.asked ? 'The route is not in the public database.' : 'The route is still loading; get_view will have it in a few seconds.',
     altitude_m: metres(a), altitude_ft: a.gnd ? undefined : Math.max(0, to(a.alt / .3048, 100)), speed_kmh: kmh(a), speed_knots: to(a.gs / .514444, 5), vertical: climb(a), heading: `${toward(deg)}, ${Math.round(deg)} degrees`,
     over: countryAt(p.lon, p.lat) || (shapes.length ? 'sea or ocean' : ''), nearest_airport: near && `${cityOf(near.a)} (${near.a.iata}), ${near.km} km away`,
     squawk: a.sq, wind: raw.ws != null ? `${to(raw.ws * 1.852, 5)} km/h from the ${toward(raw.wd)}` : '', outside_temp_c: raw.oat ?? (a.sim ? Math.round(T) : undefined), mach: raw.mach, photo_on_screen: a.photo ? true : undefined,
@@ -213,8 +211,8 @@ async function show_flight({ flight, camera: cam = 'center' } = {}) {
   if (!a || (hit[0][0] > 0 && hit.length > 1)) return hit.length ? { error: `“${flight}” matches ${hit.length} flights. Pick one by id.`, matches: hit.slice(0, 5).map(x => brief(x[1], S().src.now())) } : { error: `Flight “${flight}” is not among the aircraft right now. It may be on the ground, out of antenna range, or using a radio callsign that differs from the ticket number. ${partial()}`.trim() };
   if (age(a) > 20) await Promise.race([S().src.refresh(a).catch(() => { }), sleep(2000)]); // camera merge unde e avionul acum, nu unde era în ultima listă
   c.select(a, cam === 'center' || cam === 'route'); if (cam === 'follow') c.track(); else if (cam === 'chase') c.chase();
-  if (!a.sim) for (let i = 0; i < 40 && !a.asked; i++) await sleep(100);
-  let note = ''; if (cam === 'route' && S().sel?.id === a.id) { if (S().sel.route?.ok) c.whole(); else note = 'The route is unknown, so the camera is centred on the aircraft.'; } c.draw(true);
+  if (!a.sim) for (let i = 0; i < 40 && !a.asked && !a.route; i++) await sleep(100);
+  let note = ''; if (cam === 'route' && S().sel?.id === a.id) { if (S().sel.route?.ok) c.whole(); else note = `The route is ${a.asked ? 'unknown' : 'still loading'}, so the camera is centred on the aircraft.`; } c.draw(true);
   return { shown: true, ...camera(), flight: full(S().sel?.id === a.id ? S().sel : a), note };
 }
 

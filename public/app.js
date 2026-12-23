@@ -2,7 +2,7 @@ import { Scene, wrap } from './scene.js';
 import { Sim, HUBS } from './sim.js';
 import { Live } from './live.js';
 import { tv } from './tv.js';
-import { RAD, R_KM, TYPES, KINDS, SQUAWK, EMERGENCY, confirmed, alertCode, SRC, AIRLINES, kindOf, country, N, N1, esc, compass, hm, clock, gcDist, gcInterp, posAt } from './info.js';
+import { RAD, R_KM, TYPES, KINDS, SQUAWK, EMERGENCY, confirmed, alertCode, sane, SRC, AIRLINES, kindOf, country, N, N1, esc, compass, hm, clock, gcDist, gcInterp, posAt } from './info.js';
 
 const $ = i => document.getElementById(i), doc = document.documentElement, still = matchMedia('(prefers-reduced-motion:reduce)').matches, clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const save = (k, v) => { try { localStorage.setItem('cer.' + k, JSON.stringify(v)); } catch { } }, load = (k, d) => { try { return JSON.parse(localStorage.getItem('cer.' + k)) ?? d; } catch { return d; } };
@@ -119,11 +119,15 @@ const PLANE = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.500c-1
 const alName = a => NOW.get(a.al) || a.alName || airlines.get(a.al)?.[2] || a.info?.registered_owner || '', apl = a => a.city || a.name, dl = rows => { const r = rows.filter(x => x[1] !== '' && x[1] != null); return r.length ? `<dl>${r.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>` : ''; };
 const flightNo = a => a.iataNo || (a.sim && airlines.get(a.al)?.[1] ? airlines.get(a.al)[1] + a.cs.slice(3) : '');
 const big = n => `<span class="id">${n}</span>`, sect = (t, rows) => { const d = dl(rows); return d ? `<h3>${t}</h3>${d}` : ''; };
-// Secunde până la aterizare, sau 0 când nu se poate ști. Distanța la viteza de acum, plus până la 7 minute pentru coborâre și apropiere;
-// adaosul scade pe ultimii 200 km (verificat pe zborurile simulate: eroare tipică sub un minut). Agentul vocal folosește tot funcția asta.
+// Viteza obișnuită de croazieră, în m/s: elicoptere, turbopropulsoare, avioane mici, lung-curier, restul reactoarelor
+const cruise = a => a.kind === 'heli' ? 65 : /^(AT[4-7]|DH8|SF34|SB20|L410|D328|C130|C30J|AN2)/.test(a.type || '') ? 138 : a.cat === 'A1' ? 65 : a.cat === 'A5' ? 250 : 230;
+// Secunde până la aterizare, sau 0 când nu se poate ști. Distanța la viteza de acum, plus până la 7 minute pentru coborâre și apropiere, adaos care scade pe ultimii 200 km.
+// Cât urcă, avionul e mult mai lent decât va fi, așa că socotim cu viteza de croazieră și până la 5 minute pentru urcare. Verificat pe zborurile simulate: eroare tipică de cel mult un minut.
+// Agentul vocal folosește tot funcția asta.
 function arrival(a) {
-  const now = S.src.now(), r = a.route; if (a.sim) return Math.max(0, a.eta - now); if (!r?.ok || a.gnd || !(a.gs > 60)) return 0;
-  const p = posAt(a, now), left = gcDist(p.lon, p.lat, r.to.lon, r.to.lat) * R_KM; return left * 1000 / a.gs + 420 * Math.min(1, left / 200);
+  const now = S.src.now(), r = a.route; if (a.sim) return Math.max(0, a.eta - now); if (!r?.ok || a.gnd || !(a.gs > 60 && a.gs <= 390)) return 0;
+  const p = posAt(a, now), left = gcDist(p.lon, p.lat, r.to.lon, r.to.lat) * R_KM, c = cruise(a), climb = left > 100 && a.gs < c && (a.vr > 2 || (a.vr > -1 && p.alt < 7000 && a.gs < .8 * c));
+  return left * 1000 / (climb ? c : a.gs) + 420 * Math.min(1, left / 200) + (climb ? 300 * (1 - a.gs / c) : 0);
 }
 function flightView() {
   const a = S.sel, now = S.src.now(), p = posAt(a, now), r = a.route, raw = a.raw || {}, ok = r?.ok, tot = ok ? gcDist(r.from.lon, r.from.lat, r.to.lon, r.to.lat) * R_KM : 0, left = ok ? gcDist(p.lon, p.lat, r.to.lon, r.to.lat) * R_KM : 0, done = ok ? clamp(1 - left / tot, 0, 1) : 0, deg = ((a.trk / RAD) % 360 + 360) % 360, vs = a.vr;
@@ -165,7 +169,7 @@ function results() {
   } el.innerHTML = h;
 }
 function filterView() {
-  const k = {}, al = {}; let hi = null, fa = null; for (const a of S.src.map.values()) { if (a.gnd) continue; k[a.kind] = (k[a.kind] || 0) + 1; if (a.al) al[a.al] = (al[a.al] || 0) + 1; if (!hi || a.alt > hi.alt) hi = a; if (!fa || a.gs > fa.gs) fa = a; }
+  const k = {}, al = {}; let hi = null, fa = null; for (const a of S.src.map.values()) { if (a.gnd) continue; k[a.kind] = (k[a.kind] || 0) + 1; if (a.al) al[a.al] = (al[a.al] || 0) + 1; if (!sane(a)) continue; if (!hi || a.alt > hi.alt) hi = a; if (!fa || a.gs > fa.gs) fa = a; }
   const top = Object.entries(al).sort((a, b) => b[1] - a[1]).slice(0, 10), mx = top[0]?.[1] || 1, on = b => `aria-pressed="${!!b}"`; if (S.al && !top.some(t => t[0] === S.al)) top.push([S.al, al[S.al] || 0]);
   return `<div class="hd"><div><h2>Filters</h2><p>${N(S.list.length)} of ${N(S.all)} aircraft on the map</p></div>${X}</div>
 <h3>Altitude</h3><div class="chips"><button type="button" data-alt="0" ${on(!S.alt)}>All</button>${ALTS.map((x, i) => `<button type="button" data-alt="${i + 1}" ${on(S.alt === i + 1)}>${x[0]}</button>`).join('')}</div>
@@ -239,12 +243,15 @@ function scales(W, H, dt) {
 function overlay(now, ts, dt) {
   const W = sc.w, H = sc.h, u = S.rem, map = sc.style === 'map', ex = sc.exag(), K = ex / 6371008.8, boxes = [...ui, ...voiceBoxes()], out = []; g.clearRect(0, 0, W, H); labels = out; const folding = V.t > 0 && V.t < 1;
   const E = W - V.padX, HH = H - V.pad, way = [], hit = ([x, y, w, h]) => boxes.some(b => x < b[0] + b[2] && x + w > b[0] && y < b[1] + b[3] && y + h > b[1]), box = (x, y, w, h) => x > 2 && x + w < E - 2 && y + h < HH && !hit([x, y, w, h]) && boxes.push([x, y, w, h]) > 0;
-  const line = (P, w, c, dash) => { g.beginPath(); let pen = false, lx = 0, ly = 0; for (const q of P) { sc.project(q[0], q[1], q[2] * K, pt); if (!pt.vis || (pen && Math.abs(pt.x - lx) > W * 1.2)) { pen = false; if (!pt.vis) continue; } if (c === CUL.magenta) { if (pen) way.push([(pt.x + lx) / 2, (pt.y + ly) / 2]); way.push([pt.x, pt.y]); } pen ? g.lineTo(pt.x, pt.y) : g.moveTo(pt.x, pt.y); pen = true; lx = pt.x; ly = pt.y; } g.setLineDash(dash || []); g.lineCap = dash ? 'butt' : 'round'; g.lineWidth = w * u / 16; g.strokeStyle = c; g.stroke(); g.setLineDash([]); };
+  const line = (P, w, c, dash) => { g.beginPath(); let pen = false, lx = 0, ly = 0; for (const q of P) { sc.project(q[0], q[1], q[2] * K, pt); if (!pt.vis || (pen && Math.abs(pt.x - lx) > W * 1.2)) { pen = false; if (!pt.vis) continue; } if (c === CUL.magenta) { const n = pen ? Math.min(200, Math.ceil(Math.hypot(pt.x - lx, pt.y - ly) / u)) : 1; for (let i = 1; i <= n; i++) way.push([lx + (pt.x - lx) * i / n, ly + (pt.y - ly) * i / n]); } pen ? g.lineTo(pt.x, pt.y) : g.moveTo(pt.x, pt.y); pen = true; lx = pt.x; ly = pt.y; } g.setLineDash(dash || []); g.lineCap = dash ? 'butt' : 'round'; g.lineWidth = w * u / 16; g.strokeStyle = c; g.stroke(); g.setLineDash([]); };
   const a = S.sel, ring = a ? Math.max(1.3 * u, sc.planePx * 1.35 * Math.max(1, a.size || 1) + .3 * u) : 0, hole = q => { sc.project(q[0], q[1], q[2] * K, pt); g.save(); g.beginPath(); g.rect(0, 0, W, H); g.arc(pt.x, pt.y, S.chase ? Math.min(W, H) * .12 : ring, 0, 7); g.clip('evenodd'); };
-  // numele unui capăt de rută sau al aeroportului ales, în dreapta ori în stânga punctului; dacă nu încape, rămâne doar codul. must = se scrie orice ar fi dedesubt
-  const tag = (p, gap, me, must) => {
-    let last = null; for (const s of [`${p.iata} ${p.city}`, p.iata]) { const w = g.measureText(s).width, at = x => [x - 4, pt.y - .75 * u, w + 8, 1.5 * u], L = [pt.x + gap, pt.x - gap - w].filter(x => x > 4 && x + w < E - 6 && !(me && Math.abs(pt.y - me[1]) < me[2] + .75 * u && me[0] + me[2] > x && me[0] - me[2] < x + w)), x = L.find(x => !hit(at(x))); if (L.length) last = last || [s, L[0], at(L[0]), w]; if (x != null) { last = [s, x, at(x), w]; must = true; break; } }
-    boxes.push([pt.x - .5 * u, pt.y - .5 * u, u, u]); if (!last || !must) return; boxes.push(last[2]); text(last[0], last[1], pt.y); out.push({ ap: byIata.get(p.iata), x: pt.x, y: pt.y, w: last[3] + gap });
+  // numele unui capăt de rută sau al aeroportului ales: în dreapta, în stânga, sub sau deasupra punctului; întâi cu orașul, apoi doar codul.
+  // Se scrie mereu cât timp punctul e în zona liberă: dacă nu e loc nicăieri, codul merge unde acoperă cel mai puțin.
+  const tag = (p, gap, me) => {
+    const px = pt.x, py = pt.y; boxes.push([px - .5 * u, py - .5 * u, u, u]); if (px < 0 || px > E || py < 0 || py > HH) return; const dot = boxes.pop(); let best = null;
+    const over = b => boxes.reduce((s, o) => s + Math.max(0, Math.min(b[0] + b[2], o[0] + o[2]) - Math.max(b[0], o[0])) * Math.max(0, Math.min(b[1] + b[3], o[1] + o[3]) - Math.max(b[1], o[1])), me ? Math.max(0, Math.min(b[0] + b[2], me[0] + me[2]) - Math.max(b[0], me[0] - me[2])) * Math.max(0, Math.min(b[1] + b[3], me[1] + me[2]) - Math.max(b[1], me[1] - me[2])) : 0);
+    for (const s of [`${p.iata} ${p.city}`, p.iata]) { const w = g.measureText(s).width; for (const [x, y] of [[px + gap, py], [px - gap - w, py], [px - w / 2, py + gap + .6 * u], [px - w / 2, py - gap - .6 * u]]) { const b = [x - 4, y - .75 * u, w + 8, 1.5 * u]; if (x < 4 || x + w > E - 6 || b[1] < 0 || b[1] + b[3] > HH) continue; const c = over(b); if (!best || c < best.c) best = { s, x, y, w, b, c }; if (!c) break; } if (best && !best.c) break; best = s === p.iata ? best : null; }
+    boxes.push(dot); if (!best) return; boxes.push(best.b); text(best.s, best.x, best.y); out.push({ ap: byIata.get(p.iata), x: px, y: py, w: best.w + gap });
   };
   g.textBaseline = 'middle'; const grid = scales(W, H, dt);
   // pe harta radar, meridianele și paralelele continuă diviziunile scalelor
@@ -259,13 +266,14 @@ function overlay(now, ts, dt) {
     } else if (a.trail?.length > 1) { hole(me); line(a.trail.concat([me]), 6, HALO); line(a.trail.concat([me]), 3.5, CUL.magenta); g.restore(); }
     sc.project(me[0], me[1], me[2] * K, pt); if (pt.vis) { const x = pt.x, y = pt.y; if (V.tilt > .15) { sc.project(me[0], me[1], 0, pt); g.beginPath(); g.moveTo(x, y); g.lineTo(pt.x, pt.y); g.lineWidth = .09 * u; g.strokeStyle = CUL.alb; g.setLineDash([.2 * u, .25 * u]); g.stroke(); g.setLineDash([]); g.beginPath(); g.ellipse(pt.x, pt.y, .45 * u, .45 * u * Math.cos(V.tilt), 0, 0, 7); g.fillStyle = 'rgba(0,0,0,.55)'; g.fill(); } if (!S.chase) mark(a, x, y, ring, E, boxes, way); else boxes.push([x - 7 * u, y - 4 * u, 14 * u, 8 * u]); }
   }
-  if (S.ap && !folding) { sc.project(S.ap.lon, S.ap.lat, 0, pt); if (pt.vis) { g.beginPath(); g.arc(pt.x, pt.y, .7 * u, 0, 7); g.lineWidth = .15 * u; g.strokeStyle = CUL.cyan; g.stroke(); font(700, 1); tag(S.ap, 1.1 * u, null, true); } }
+  if (S.ap && !folding) { sc.project(S.ap.lon, S.ap.lat, 0, pt); if (pt.vis) { g.beginPath(); g.arc(pt.x, pt.y, .7 * u, 0, 7); g.lineWidth = .15 * u; g.strokeStyle = CUL.cyan; g.stroke(); font(700, 1); tag(S.ap, 1.1 * u); } }
   if (ts < aimT && !folding) reticle(now, K, boxes);
   if (folding) return; const sp = V.span, R = sp * (W > H ? W / H : H / W) * (1 + V.tilt) * .75 + .02, top = tapeA ? S.safe[1] + u * 1.4 : 0;
-  if (sp < 1.35 && sp > .16) { font(400, 1); const lim = sp > .8 ? 30 : sp > .45 ? 6 : 1.2; let n = 0; for (const c of lands) { if (c[3] < lim || n > 26) break; const lo = c[1] * RAD, la = c[2] * RAD; if (gcDist(V.lon, V.lat, lo, la) > R) continue; sc.project(lo, la, 0, pt); if (!pt.vis || pt.y < top) continue; const w = g.measureText(c[0]).width; if (!box(pt.x - w / 2 - 6, pt.y - .7 * u, w + 12, 1.4 * u)) continue; g.globalAlpha = .75; text(c[0], pt.x - w / 2, pt.y); g.globalAlpha = 1; n++; } }
+  if (sp < 1.35 && sp > .16) { font(400, 1); const lim = sp > .8 ? 30 : sp > .45 ? 6 : 1.2; let n = 0; for (const c of lands) { if (c[3] < lim || n > 26) break; const lo = c[1] * RAD, la = c[2] * RAD; if (gcDist(V.lon, V.lat, lo, la) > R) continue; sc.project(lo, la, 0, pt); if (!pt.vis || pt.y < top) continue; const w = g.measureText(c[0]).width; if (way.some(q => Math.abs(q[0] - pt.x) < w / 2 + .5 * u && Math.abs(q[1] - pt.y) < u)) continue; if (!box(pt.x - w / 2 - 6, pt.y - .7 * u, w + 12, 1.4 * u)) continue; g.globalAlpha = .75; text(c[0], pt.x - w / 2, pt.y); g.globalAlpha = 1; n++; } }
   if (sp < .75) {
-    let n = 0; const mx = W < 600 ? 22 : 46, d = .22 * u; font(700, .875);
-    for (const p of airports) { if (n >= mx) break; if (p === S.ap || (a?.route?.ok && (p.iata === a.route.from.iata || p.iata === a.route.to.iata))) continue; if (p.rank > (sp > .4 ? 0 : sp > .17 ? 1 : 2)) break; if (Math.abs(p.lat - V.lat) > R || gcDist(V.lon, V.lat, p.lon, p.lat) > R) continue; sc.project(p.lon, p.lat, 0, pt); const x = pt.x, y = pt.y; if (!pt.vis || y < top) continue; const s = sp < .3 ? `${p.iata} ${p.city}` : p.iata, w = g.measureText(s).width; if (!box(x - .4 * u, y - .65 * u, w + 1.3 * u, 1.3 * u)) continue; g.fillStyle = CUL.alb; g.fillRect(x - d, y - d, 2 * d, 2 * d); g.lineWidth = .1 * u; g.strokeStyle = HALO; g.strokeRect(x - d, y - d, 2 * d, 2 * d); text(s, x + .55 * u, y); out.push({ ap: p, x, y, w: w + .75 * u }); n++; }
+    let n = 0; const mx = W < 600 ? 22 : 46, d = .22 * u, ends = a?.route?.ok ? [a.route.from, a.route.to] : []; // lângă un capăt al rutei nu se scriu aeroporturile secundare
+     font(700, .875);
+    for (const p of airports) { if (n >= mx) break; if (p === S.ap || ends.some(e => e.iata === p.iata || (p.second && gcDist(e.lon, e.lat, p.lon, p.lat) < .025))) continue; if (p.rank > (sp > .4 ? 0 : sp > .17 ? 1 : 2)) break; if (Math.abs(p.lat - V.lat) > R || gcDist(V.lon, V.lat, p.lon, p.lat) > R) continue; sc.project(p.lon, p.lat, 0, pt); const x = pt.x, y = pt.y; if (!pt.vis || y < top) continue; const s = sp < .3 ? `${p.iata} ${p.city}` : p.iata, w = g.measureText(s).width; if (!box(x - .4 * u, y - .65 * u, w + 1.3 * u, 1.3 * u)) continue; g.fillStyle = CUL.alb; g.fillRect(x - d, y - d, 2 * d, 2 * d); g.lineWidth = .1 * u; g.strokeStyle = HALO; g.strokeRect(x - d, y - d, 2 * d, 2 * d); text(s, x + .55 * u, y); out.push({ ap: p, x, y, w: w + .75 * u }); n++; }
   }
   if (sp < .34) { const vis = []; for (const b of S.list) { if (Math.abs(b.lat - V.lat) > R) continue; posAt(b, now, tmp); if (gcDist(V.lon, V.lat, tmp.lon, tmp.lat) > R) continue; sc.project(tmp.lon, tmp.lat, tmp.alt * K, pt); if (!pt.vis || pt.x < 0 || pt.x > E || pt.y < top || pt.y > HH) continue; vis.push([pt.x, pt.y, b]); if (vis.length > 130) return; } font(400, .875); for (const [x, y, b] of vis) { const s = b.cs || b.reg; if (!s || b === S.sel) continue; const w = g.measureText(s).width; if (box(x + .8 * u, y - 1.25 * u, w + 4, 1.15 * u)) text(s, x + .9 * u, y - .68 * u); } }
 }
@@ -273,7 +281,7 @@ function overlay(now, ts, dt) {
 // Linia e albă, ca să nu pară o a doua rută, iar indicativul stă în colțul cel mai liber și mai departe de ruta adevărată (way).
 function mark(a, x, y, r, edge, boxes, way) {
   const u = S.rem, s = a.cs || a.reg || a.id.toUpperCase(), c = r * Math.SQRT1_2, k = c + 1.1 * u, taken = boxes.slice(), cross = (b, o) => b[0] < o[0] + o[2] && b[0] + b[2] > o[0] && b[1] < o[1] + o[3] && b[1] + b[3] > o[1]; g.lineCap = 'butt';
-  g.save(); g.shadowColor = 'rgba(255,79,163,.45)'; g.shadowBlur = .6 * u * (ov.width / sc.w); for (const [w, col] of [[.3, HALO], [.14, CUL.magenta]]) { g.beginPath(); g.arc(x, y, r, 0, 7); g.lineWidth = w * u; g.strokeStyle = col; g.stroke(); } g.restore(); boxes.push([x - r - 4, y - r - 4, 2 * r + 8, 2 * r + 8]); if (x > edge) return;
+  g.save(); g.shadowColor = 'rgba(255,79,163,.45)'; g.shadowBlur = .6 * u * (ov.width / sc.w); for (const [w, col] of [[.3, HALO], [.14, CUL.magenta]]) { g.beginPath(); g.arc(x, y, r, 0, 7); g.lineWidth = w * u; g.strokeStyle = col; g.stroke(); } g.restore(); boxes.push([x - r - 4, y - r - 4, 2 * r + 8, 2 * r + 8]); if (x < 0 || x > edge || y < 0 || y > sc.h - V.pad) return;
   font(400, 1.25, true); const w = g.measureText(s).width, pane = S.panel === 'zbor' && V.padX > S.padX * .9 && V.padX > 1;
   const { h, v, box, y1, line } = [[1, -1], [1, 1], [-1, -1], [-1, 1]].map(([h, v]) => {
     const x1 = x + h * k, y1 = y + v * k, box = [h > 0 ? x1 - 4 : x1 - w - 4, y1 - 1.75 * u, w + 8, 1.95 * u], line = h > 0 && pane && x1 + w < edge - 2 * u; let cost = box[0] < 4 || box[0] + box[2] > edge - 4 || taken.some(b => cross(box, b)) ? 1000 : h < 0 ? 5 : 0;
@@ -326,8 +334,8 @@ json('lume.json').then(t => { sc.setWorld(t); wake(); }); json('tari.json').then
 Promise.all([json('airports.json'), json('airlines.json')]).then(([ap, al]) => {
   for (const r of al) { airlines.set(r[0], r); if (r[1]) byAirIata.has(r[1]) ? byAirIata.get(r[1]).push(r[0]) : byAirIata.set(r[1], [r[0]]); }
   for (const [k, iata, n] of AIRLINES) { const o = airlines.get(k); airlines.set(k, [k, o?.[1] || iata, n, o?.[3] || '']); if (iata && !byAirIata.get(iata)?.includes(k)) byAirIata.set(iata, [...(byAirIata.get(iata) || []), k]); }
-  const hub = new Map(HUBS.map((k, i) => [k, i])), second = new Set('LGW STN LTN LCY ORY BVA CRL CIA BGY LIN SAW WMI NYO BMA HHN IEV VKO DME LGA MDW HOU DAL OAK TSA GMP SHA ITM DMK TFN CGH AEP LDA'.split(' ')), ord = p => (hub.get(p.iata) ?? 999) + (second.has(p.iata) ? 2000 : 0); airports = ap.map(r => ({ iata: r[0], icao: r[1], name: r[2], city: cityName(r[0], r[3], r[4]), iso: r[4], lat: r[5] * RAD, lon: r[6] * RAD, elev: r[7], big: r[8] === 1, rank: hub.has(r[0]) ? 0 : r[8] === 1 ? 1 : 2, key: norm(cityName(r[0], r[3], r[4]) + ' ' + r[3] + ' ' + r[2]) })).sort((a, b) => a.rank - b.rank || ord(a) - ord(b)); byIata = new Map(airports.map(a => [a.iata, a]));
-  S.src = LIVE ? new Live(airports) : new Sim(airports); if (still && S.src.demo) S.src.speed = 1; if (S.src.demo) { $('time').hidden = false; clockUI(); } rebuild(); wake(); uiBoxes();
+  const hub = new Map(HUBS.map((k, i) => [k, i])), second = new Set('LGW STN LTN LCY ORY BVA CRL CIA BGY LIN SAW WMI NYO BMA HHN IEV VKO DME LGA MDW HOU DAL OAK TSA GMP SHA ITM DMK TFN CGH AEP LDA'.split(' ')), ord = p => (hub.get(p.iata) ?? 999) + (p.second ? 2000 : 0); airports = ap.map(r => ({ iata: r[0], icao: r[1], name: r[2], city: cityName(r[0], r[3], r[4]), iso: r[4], lat: r[5] * RAD, lon: r[6] * RAD, elev: r[7], big: r[8] === 1, second: second.has(r[0]), rank: hub.has(r[0]) ? 0 : r[8] === 1 ? 1 : 2, key: norm(cityName(r[0], r[3], r[4]) + ' ' + r[3] + ' ' + r[2]) })).sort((a, b) => a.rank - b.rank || ord(a) - ord(b)); byIata = new Map(airports.map(a => [a.iata, a]));
+  S.src = LIVE ? new Live(airports) : new Sim(airports); S.src.onTrail = a => { if (S.sel === a) { draw(true); wake(); } }; if (still && S.src.demo) S.src.speed = 1; if (S.src.demo) { $('time').hidden = false; clockUI(); } rebuild(); wake(); uiBoxes();
 }).catch(() => { $('stat').textContent = 'Could not load the airport list. Reload the page to try again.'; });
 // Puntea pentru agentul vocal (voice.js, agent-tools.js) și pentru teste. Nu scoate nimic de aici.
 self.cer = { S, V, sc, select, setMode, fly, chase, closePanel, openPanel, track, whole, stopFollow, openAirport, setStyle, rebuild, draw, act, wake, tv, zoom, maxSpan, HOME, ALTS, alName, flightNo, arrival, norm, get airports() { return airports; }, get byIata() { return byIata; }, get airlines() { return airlines; }, get byAirIata() { return byAirIata; }, get lands() { return lands; } };

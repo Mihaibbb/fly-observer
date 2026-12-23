@@ -26,7 +26,8 @@
 .v-wake>i{position:relative;flex:none;width:2rem;height:1rem;box-shadow:inset 0 0 0 max(1px,.0625rem) currentColor}.v-wake>i::before{content:"";position:absolute;left:.1875rem;top:.1875rem;width:.625rem;height:.625rem;background:currentColor;transition:transform .15s}
 .v-wake[aria-checked=true]>i{color:var(--cyan,#6FE3FF)}.v-wake[aria-checked=true]>i::before{transform:translateX(1rem)}
 html:not([data-voice=off]) .v-wake,.v-wake[hidden]{display:none}
-@media(min-width:900px){.narrow .v-wake span{display:none}}
+.v-wake b{font-weight:400}
+@media(min-width:900px){.narrow .v-wake b,.tight .v-wake,.tight .v-cap{display:none}.narrow .v-wake{gap:.375rem;right:calc(50% + var(--d)/2 + .75rem)}}
 @media(hover:none) and (pointer:coarse){.v-cap small{display:none}}
 
 /* subtitrarea, ca la televizor: centrată, cu fond în spatele rândurilor, cel mult trei rânduri */
@@ -37,17 +38,18 @@ html:not([data-voice=off]) .v-wake,.v-wake[hidden]{display:none}
 .v-el{font-size:1.5rem;line-height:1.5;text-wrap:balance}.v-prev,.v-now{padding:.1em .4em;background:rgba(4,7,13,.72)}.v-prev{color:var(--abur,#93A7B8)}.v-prev:empty,.v-now:empty{display:none}
 .v-msg{width:fit-content;max-width:min(100% - 2*var(--safe-x,1.75rem),38rem);padding:.5rem .875rem;font-size:1.25rem;line-height:1.4;color:var(--ambra,#FFB54A);background:rgba(4,7,13,.8);text-wrap:balance}.v-msg:empty{display:none}
 [data-voice=error] .v-text{display:none}
+.v-note{width:fit-content;max-width:calc(100% - 2*var(--safe-x,1.75rem));margin:0 auto .5rem!important;padding:.125rem .625rem;font-size:.875rem;color:var(--abur,#93A7B8);background:rgba(4,7,13,.6)}.v-note:empty{display:none}
 .tv .v-el{font-size:2rem;line-height:1.45}.tv .v-om{font-size:1.25rem}.tv .v-text{width:min(100% - 2*var(--safe-x,4vw),50rem)}
 
 /* pe televizor, ca restul comenzilor: se mută încet, iar butonul se stinge când nu-l folosește nimeni; îndemnul „Say Hey, Flyer" rămâne citibil (plimba e în index.html) */
-@media(min-width:900px){.tv .v-bar{animation:plimba 720s linear infinite}.v-btn,.v-wake{transition:opacity .6s ease}.idle[data-voice=off] .v-btn{opacity:.6}.idle[data-voice=off] .v-wake{opacity:.3}}
+@media(min-width:900px){.tv .v-bar{animation:plimba 720s linear infinite}.v-btn,.v-wake{transition:opacity .6s ease}.idle[data-voice=off] .v-btn{opacity:.6}.idle[data-voice=off] .v-wake{opacity:0}}
 
 /* telefon: butonul deasupra comutatorului 3D/2D, cu subtitrarea în stânga lui; ambele urcă odată cu panoul de jos */
 @media(max-width:899.9px){
 #voce{--d:3.5rem;right:0;bottom:calc(var(--safe-y,1rem) + var(--sheet,0px) + var(--hit,2.75rem) + .75rem);transition:bottom .25s ease}
 .v-bar{display:flex;align-items:center;justify-content:flex-end;gap:.75rem;padding-right:var(--safe-x,1rem)}.v-btn{position:relative;left:auto;margin:0;order:3;flex:none}.v-cap,.v-wake{position:static}.v-cap{order:2}
-.v-cap small,[data-voice=off] #voce:not(.armed) .v-cap,.armed .v-wake span,.v-text.on~.v-bar .v-cap,.v-text.on~.v-bar .v-wake,.v-msg:not(:empty)~.v-bar .v-cap,.v-msg:not(:empty)~.v-bar .v-wake{display:none}
+.v-cap small,[data-voice=off] #voce:not(.armed) .v-cap,.open[data-voice=off] .v-cap,.armed .v-wake span,.open .v-wake span,.v-text.on~.v-bar .v-cap,.v-text.on~.v-bar .v-wake,.v-msg:not(:empty)~.v-bar .v-cap,.v-msg:not(:empty)~.v-bar .v-wake{display:none}
 .v-text,.v-msg{position:absolute;left:var(--safe-x,1rem);right:calc(var(--safe-x,1rem) + var(--d) + .75rem);bottom:0;width:auto;max-width:none;margin:0!important}
-.v-om{margin-bottom:.375rem!important}.v-el{font-size:1.125rem;line-height:1.45}.v-prev{display:none}.v-msg{font-size:1rem;text-align:left}
+.v-om{margin-bottom:.375rem!important}.v-el{font-size:1.125rem;line-height:1.45}.v-prev{display:none}.v-msg{font-size:1rem;text-align:left}.v-note{margin:0 var(--safe-x,1rem) .5rem auto!important}
 }
 @media(prefers-reduced-motion:reduce){[data-voice=listening] .v-ring{transform:none}}
