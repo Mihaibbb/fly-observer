@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en" data-date="live">
+<head>
+<meta charset="utf-8">
+<title>Fly Observer</title>
+<meta name="claude:search" content="Live flight tracker on a 3D globe that unfolds into a 2D map. Aircraft move along their routes, coloured by altitude; selecting one opens its route, speed, altitude and time to go. Has search, filters, a chase view, real day and night, a TV mode and a voice guide called Flyer. Flight radar, live flight map, plane tracker, globe.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="description" content="Every aircraft in the air right now, on a 3D globe and a 2D map, with route, altitude, speed and technical details.">
+<meta name="theme-color" content="#04070d">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%2304070D'/%3E%3Ccircle cx='16' cy='16' r='10' fill='%230b1a2c' stroke='%23EAF3F8' stroke-width='2'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=B612:wght@400;700&family=Michroma&display=swap">
+<style>
+/* Legea culorilor: fiecare nuanță înseamnă un singur lucru, peste tot. */
+:root{color-scheme:dark;
+--vid:#04070D;--sticla:rgba(9,16,27,.66);--muchie:rgba(190,225,255,.22);--alb:#EAF3F8;--abur:#93A7B8;
+--cyan:#6FE3FF;--magenta:#FF4FA3;--verde:#5CF2A8;--ambra:#FFB54A;--rosu:#FF5B50;
+--f-id:"Michroma","B612",sans-serif;--f-txt:"B612",Verdana,sans-serif;
+--top:env(safe-area-inset-top,0px);--safe-x:1rem;--safe-y:max(1rem,env(safe-area-inset-bottom,0px));
+--side:0px;--sheet:0px;--tape:0rem;--clk:0rem;--hit:2.75rem;--fir:max(1px,.0625rem)}
+@media(min-width:900px){:root{--safe-x:1.75rem;--safe-y:1.5rem;--tape:1.75rem}
+html.tv{font-size:max(12px,min(1.25vw,2.3vh));--safe-x:4vw;--safe-y:4.5vh}html.clk{--clk:2.75rem}}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}body{margin:0;overflow:hidden;background:var(--vid);color:var(--alb);font:1rem/1.45 var(--f-txt);-webkit-text-size-adjust:100%}
+button,input{font:inherit;color:inherit}button{cursor:pointer;border:0;background:none;padding:0;touch-action:manipulation}
+:focus-visible{outline:.1875rem solid var(--cyan);outline-offset:.1875rem}
+.id{font-family:var(--f-id);font-weight:400;line-height:1.05}[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#gl,#ov{position:fixed;inset:0;width:100%;height:100%;display:block}#gl{touch-action:none;cursor:grab;outline:0}#gl.drag{cursor:grabbing}#ov{pointer-events:none}
+/* orizontul: vocea, când marginea planetei nu se vede pe ecran */
+#zare{position:fixed;left:-20vw;right:-20vw;bottom:0;height:34vh;pointer-events:none;opacity:0;transform-origin:50% 100%;background:radial-gradient(50% 100% at 50% 100%,rgba(96,176,232,.5),rgba(56,118,204,.2) 45%,transparent)}
+.top{position:fixed;left:var(--safe-x);right:calc(var(--safe-x) + 3.5rem);top:calc(1rem + var(--top));pointer-events:none;text-shadow:0 0 .5rem var(--vid),0 0 .125rem var(--vid)}
+/* de aproape, solul e luminos și plin de avioane: marginile cu text se întunecă */
+#scrim{position:fixed;inset:0 0 var(--sheet);pointer-events:none;opacity:0;background:linear-gradient(rgba(4,7,13,.8),rgba(4,7,13,.45) 45%,transparent) top/100% 14rem no-repeat,linear-gradient(0deg,rgba(4,7,13,.85),rgba(4,7,13,.6) 50%,transparent) bottom/100% 9rem no-repeat}
+@media(min-width:900px){#scrim::after{content:"";position:absolute;inset:0 auto 0 0;width:calc(var(--safe-x) + 8rem);background:linear-gradient(90deg,rgba(4,7,13,.78),rgba(4,7,13,.55) 50%,transparent)}}
+.top h1{margin:0;width:fit-content;font:400 1.5rem/1.05 var(--f-id)}
+#stat{margin:.625rem 0 0;width:fit-content}#stat b{font-weight:700}
+#stat::before{content:"";display:inline-block;width:.625rem;height:.625rem;border-radius:50%;margin-right:.625rem;background:var(--abur)}
+#stat[data-s=live]::before{background:var(--verde);box-shadow:0 0 .75rem rgba(92,242,168,.55)}#stat[data-s=sim]::before,#stat[data-s=vechi]::before{background:var(--ambra)}
+#time{pointer-events:auto;margin-top:.75rem;display:inline-flex;gap:.75rem;align-items:center;background:var(--sticla);min-height:var(--hit);padding:0 .875rem;text-shadow:none}#time .id{font-size:1.25rem;color:var(--ambra)}
+#clock{position:fixed;right:var(--safe-x);top:calc(var(--safe-y) + var(--tape));z-index:4;display:flex;align-items:baseline;gap:1rem;pointer-events:none;text-shadow:0 0 .5rem var(--vid)}#clock .id{font-size:2rem}#clock span{color:var(--abur);font-size:1.25rem}#clock .id{color:var(--alb)}.open #clock .id{font-size:1.25rem;color:var(--abur)}.open #clock span{font-size:1rem}
+@media(min-width:900px){.top{top:calc(var(--safe-y) + var(--tape))}.top h1{font-size:2rem}}
+</style>
+<canvas id="gl" tabindex="0" aria-label="Globe with live aircraft. Drag or use the arrow keys to turn it, plus and minus to zoom, Enter to select the aircraft at the centre."></canvas>
+<div id="scrim"></div>
+<div id="zare"></div>
+<canvas id="ov" aria-hidden="true"></canvas>
+<header class="top"><h1>Fly Observer</h1><p id="stat" role="status">Loading the globe…</p>
+<button id="time" type="button" hidden><span class="id" id="tclock"></span><span id="tspeed"></span></button></header>
+<div id="clock" hidden><span class="id" id="cloc"></span><span id="cutc"></span></div>
+
+<style>
+.tools{position:fixed;right:var(--safe-x);top:calc(1rem + var(--top));display:grid;z-index:2;background:var(--sticla)}
+.tools button,.zoom button,.mode button{position:relative;width:var(--hit);height:var(--hit);display:grid;place-items:center}
+.tools svg,.zoom svg,.x svg{width:1.375rem;height:1.375rem;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.tools button[aria-pressed=true],.mode button[aria-pressed=true]{color:var(--cyan);box-shadow:inset 0 -.125rem var(--cyan)}
+.tools button:focus-visible,.zoom button:focus-visible,.mode button:focus-visible{z-index:1}
+.tools button:focus-visible::after{content:attr(aria-label);position:absolute;top:calc(100% + .75rem);right:0;white-space:nowrap;padding:.375rem .75rem;background:var(--vid);color:var(--alb)}
+.low{position:fixed;left:var(--safe-x);right:var(--safe-x);bottom:calc(var(--safe-y) + var(--sheet));display:flex;align-items:end;justify-content:space-between;gap:1rem;pointer-events:none;z-index:1}
+.leg{width:min(15rem,44vw);font-size:.875rem;line-height:1.3;text-shadow:0 0 .5rem var(--vid),0 0 .125rem var(--vid)}.leg i{display:block;height:.375rem;margin:.375rem 0 .25rem}.leg div{display:flex;justify-content:space-between}
+.rside{display:flex;gap:.75rem;margin-left:auto}.mode,.zoom{pointer-events:auto;display:flex;background:var(--sticla)}.mode button{width:3.5rem;font-size:1.25rem}.zoom{display:none}
+#btv{display:none}
+@media(min-width:900px){.zoom{display:flex}#btv{display:grid}.tools{display:flex;top:calc(var(--safe-y) + var(--tape) + var(--clk))}
+.tools,.low{right:max(var(--safe-x),calc(var(--side) + 1.5rem));transition:right .25s ease,opacity .6s ease}}
+@media(hover:hover){.tools button:hover::after{content:attr(aria-label);position:absolute;top:calc(100% + .75rem);right:0;white-space:nowrap;padding:.375rem .75rem;background:var(--vid);color:var(--alb)}.tools button:hover,.zoom button:hover,.mode button:hover{background:rgba(190,225,255,.14)}}
+</style>
+<nav class="tools" aria-label="Tools">
+<button type="button" id="bsearch" aria-label="Search flights and airports" aria-pressed="false"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg></button>
+<button type="button" id="bfilter" aria-label="Filters and statistics" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3 6h18M6.500 12h11M10 18h4"/></svg></button>
+<button type="button" id="bstyle" aria-label="Switch between satellite and radar map"><svg viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5zM3 12.500l9 5 9-5M3 17l9 5 9-5"/></svg></button>
+<button type="button" id="bhome" aria-label="Back to the starting view"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18"/></svg></button>
+<button type="button" id="btv" aria-label="TV mode" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3 5h18v12H3zM8 21h8"/></svg></button>
+</nav>
+<div class="low"><div class="leg"><span>Altitude, km</span><i id="ramp"></i><div><span>0</span><span>3</span><span>6</span><span>9</span><span>12</span></div></div>
+<div class="rside"><div class="mode" role="group" aria-label="View"><button type="button" id="m3" aria-pressed="true">3D</button><button type="button" id="m2" aria-pressed="false">2D</button></div>
+<div class="zoom"><button type="button" id="zout" aria-label="Zoom out"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button><button type="button" id="zin" aria-label="Zoom in"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button></div></div></div>
+
+<style>
+#sheet{position:fixed;left:0;right:0;bottom:0;max-height:52%;background:var(--sticla);backdrop-filter:blur(1.1rem) saturate(1.3) brightness(.6);-webkit-backdrop-filter:blur(1.1rem) saturate(1.3) brightness(.6);border-top:var(--fir) solid var(--muchie);display:flex;flex-direction:column;z-index:3;transform:translateY(102%);visibility:hidden;transition:transform .25s ease,visibility 0s .25s}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){#sheet{background:rgba(9,16,27,.94)}}
+.open #sheet{transform:none;visibility:visible;transition:transform .25s ease}#sheet.tall{height:calc(100% - 5.5rem - var(--top));max-height:none}
+@media(max-width:899.9px){.open:has(#sheet.tall) .tools{visibility:hidden}}
+.grab{height:1.625rem;flex:none;display:grid;place-items:center;width:100%;touch-action:none}.grab::before{content:"";width:3.5rem;height:.1875rem;background:var(--abur)}
+#body{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--muchie) transparent;padding:0 var(--safe-x) calc(var(--safe-y) + .5rem);flex:1}
+@media(min-width:900px){#sheet,#sheet.tall{left:auto;width:calc(24rem + var(--safe-x));top:0;height:auto;max-height:none;border:0;border-left:var(--fir) solid var(--muchie)}#sheet{transform:translateX(102%)}.open #sheet{transform:none}.grab{display:none}#body{padding:1rem var(--safe-x) calc(var(--safe-y) + 1.5rem) 1.5rem;margin-top:calc(var(--safe-y) - 1rem);-webkit-mask-image:linear-gradient(transparent,#000 1rem,#000 calc(100% - var(--safe-y) - 1.5rem),transparent);mask-image:linear-gradient(transparent,#000 1rem,#000 calc(100% - var(--safe-y) - 1.5rem),transparent)}}
+@media(min-width:900px){.clk #body{margin-top:calc(var(--safe-y) + var(--tape) + 1.75rem)}}
+@media(min-width:900px) and (max-width:1279.9px){.open .zoom,.open .leg{display:none}}
+.hd{display:flex;gap:.75rem;align-items:start}.hd>div{flex:1}.hd h2{margin:0;font-size:1.5rem;line-height:1.2;overflow-wrap:anywhere}.hd h2.id{font-size:2rem;line-height:1.05}.hd p{margin:.375rem 0 0;color:var(--abur)}
+.x{width:var(--hit);height:var(--hit);display:grid;place-items:center;margin:-.375rem -.625rem 0 0;flex:none}
+.alarm{background:var(--rosu);color:var(--vid);padding:.625rem .75rem;margin:1rem 0 0;font-weight:700}
+.rt{display:grid;grid-template-columns:auto 1fr auto;gap:0 1rem;align-items:start;margin-top:1.5rem}.rt .id{display:block;font-size:1.5rem}.rt button{text-align:left;min-height:var(--hit)}.rt button:last-of-type{text-align:right}.rt small{display:block;font-size:.875rem;color:var(--abur);max-width:7.5rem;overflow-wrap:anywhere;line-height:1.35;margin-top:.375rem}.rt small span{color:var(--alb)}
+.bar{position:relative;height:.125rem;background:var(--muchie);margin:.75rem .25rem 0}.bar i{position:absolute;inset:0 auto 0 0;background:var(--magenta)}.bar svg{position:absolute;top:50%;width:1.75rem;height:1.75rem;margin:-.875rem 0 0 -.875rem;fill:var(--magenta);transform:rotate(90deg);filter:drop-shadow(0 0 .375rem rgba(255,79,163,.5))}
+.left{margin:.875rem 0 0}
+.cells{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1.25rem 1rem;margin-top:1.5rem}.cells span{display:block;font-size:.875rem;color:var(--abur)}.cells b{display:block;font-size:1.25rem;font-weight:400;line-height:1.35;white-space:nowrap}.cells b .id{display:inline;font-size:1.5rem;color:var(--alb)}.cells small{display:block;font-size:.875rem;color:var(--abur)}
+.acts,.chips{display:flex;flex-wrap:wrap;gap:.5rem}.acts{margin-top:1.25rem}.acts button,.chips button{min-height:var(--hit);padding:0 .875rem;background:rgba(190,225,255,.1)}.acts button[aria-pressed=true],.chips button[aria-pressed=true]{color:var(--cyan);background:rgba(111,227,255,.12);box-shadow:inset 0 0 0 var(--fir) var(--cyan)}
+#body h3{text-wrap:balance;margin:2rem 0 .75rem;font-size:1.25rem;line-height:1.25;font-weight:700}
+dl{margin:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:.625rem 1rem}dt,dd{margin:0}dt{color:var(--abur)}dd{overflow-wrap:anywhere}
+.ph{margin:1.5rem 0 0}.ph img{width:100%;display:block}.ph figcaption{font-size:.875rem;color:var(--abur);margin-top:.375rem}
+.prof{display:block;width:100%;height:auto;overflow:visible;fill:none;stroke-width:2}.prof .tot{stroke:var(--abur);opacity:.7}.prof .par{stroke:var(--magenta);stroke-width:3}.prof .aria{fill:var(--magenta);opacity:.16}.prof circle{fill:var(--magenta)}.prof .sol{stroke:var(--muchie);stroke-width:1}
+.ore{display:flex;justify-content:space-between;font-size:.875rem;color:var(--abur);margin:.375rem 0 0}.note{color:var(--abur);margin:1.25rem 0 0}
+#q{width:100%;height:3.25rem;border:0;border-bottom:.125rem solid var(--abur);background:rgba(4,7,13,.55);padding:0 .875rem;font-size:1.25rem;border-radius:0;margin-top:1rem;-webkit-appearance:none;appearance:none}#q::placeholder{color:var(--abur)}
+.list{list-style:none;margin:0;padding:0}.list button{width:100%;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 1rem;text-align:left;padding:.625rem 0;border-bottom:var(--fir) solid var(--muchie);min-height:3.5rem;align-items:center}.list b{font-size:1.25rem;line-height:1.3}.list b.id{font-size:1.125rem}.list small{display:block;font-size:.875rem;color:var(--abur)}.list button>:last-child{text-align:right}
+.chips small{color:var(--abur);font-size:.875rem;margin-left:.5rem}
+.co button{display:grid;grid-template-columns:minmax(0,10em) 1fr 2.5em;gap:.75rem;align-items:center;width:100%;min-height:var(--hit);padding:.375rem 0;line-height:1.3;text-align:left}.co i{display:block;height:.5rem;background:rgba(147,167,184,.45)}.co button[aria-pressed=true]{color:var(--cyan)}.co button[aria-pressed=true] i{background:var(--cyan)}.co span:last-child{text-align:right}
+@media(hover:hover){.acts button:hover,.chips button:hover,.list button:hover,.co button:hover{background:rgba(190,225,255,.18)}}
+
+/* Televizor: comenzile pentru cursor se sting când nu le folosește nimeni, iar tot ce stă pe loc se mută încet, ca să nu ardă ecranul */
+@media(min-width:900px){html.idle,html.idle *{cursor:none!important}.idle .tools,.idle .rside{opacity:0}.idle :focus-visible{outline-color:transparent}.rside{transition:opacity .6s ease}
+.tv .top,.tv #clock,.tv .tools,.tv .low,.tv #body{animation:plimba 720s linear infinite}}
+@keyframes plimba{0%,20%{translate:0 0}25%,45%{translate:.25rem .1875rem}50%,70%{translate:-.0625rem .3125rem}75%,95%{translate:-.25rem -.125rem}100%{translate:0 0}}
+</style>
+<aside id="sheet" aria-label="Details"><button type="button" class="grab" id="grab" aria-label="Expand or shrink the panel"></button><div id="body"></div></aside>
+<script type="module" src="./app.js"></script>
+<link rel="stylesheet" href="./voice.css">
+<script type="module" src="./voice.js"></script>
+</body>
+</html>

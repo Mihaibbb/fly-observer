@@ -1,0 +1,53 @@
+/* Agentul vocal: butonul și subtitrarea. Doar jetoanele comune din index.html, cu valorile lor de rezervă. */
+#voce{--d:4rem;position:fixed;left:0;right:var(--side,0px);bottom:calc(var(--safe-y,1.5rem) - .625rem);z-index:2;pointer-events:none;color:var(--alb,#EAF3F8);font-family:var(--f-txt,"B612",Verdana,sans-serif);transition:right .25s ease}
+#voce p{margin:0}
+.v-bar{position:relative;height:var(--d)}
+.v-btn{position:absolute;left:50%;top:0;width:var(--d);height:var(--d);margin-left:calc(var(--d)/-2);display:grid;place-items:center;border-radius:50%;background:var(--sticla,rgba(9,16,27,.66));box-shadow:inset 0 0 0 max(1px,.0625rem) var(--muchie,rgba(190,225,255,.22));pointer-events:auto}
+.v-btn>*{grid-area:1/1}
+.v-btn svg{width:1.75rem;height:1.75rem;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}.v-cut{display:none}
+.v-ring{position:absolute;top:0;right:0;bottom:0;left:0;border-radius:50%;border:.125rem solid transparent}
+.v-wave{display:none;gap:.1875rem;align-items:center;height:1.75rem}.v-wave i{width:.1875rem;height:100%;background:currentColor;transform:scaleY(calc(.14 + var(--nivel,0)*var(--k,.8)))}.v-wave i:nth-child(1){--k:.45}.v-wave i:nth-child(2){--k:.86}.v-wave i:nth-child(3){--k:.7}.v-wave i:nth-child(4){--k:.36}
+@media(hover:hover){.v-btn:hover{background:rgba(24,38,56,.85)}}
+
+/* stările: inelul spune cine are cuvântul */
+[data-voice=listening] .v-btn{color:var(--cyan,#6FE3FF)}
+[data-voice=listening] .v-ring{border-color:var(--cyan,#6FE3FF);transform:scale(calc(1 + var(--nivel,0)*.3));opacity:calc(.65 + var(--nivel,0)*.35);box-shadow:0 0 1rem rgba(111,227,255,.28)}
+[data-voice=speaking] .v-btn svg{display:none}[data-voice=speaking] .v-wave{display:flex}
+[data-voice=speaking] .v-ring{border-color:var(--alb,#EAF3F8);opacity:calc(.35 + var(--nivel,0)*.65)}
+[data-voice=connecting] .v-ring,[data-voice=thinking] .v-ring{border-color:var(--muchie,rgba(190,225,255,.22));border-top-color:var(--alb,#EAF3F8);animation:v-rot 1.1s linear infinite}
+[data-voice=connecting] .v-btn svg{opacity:.5}[data-voice=connecting] .v-ring{animation-duration:2s}
+[data-voice=error] .v-btn{color:var(--ambra,#FFB54A)}[data-voice=error] .v-ring{border-color:var(--ambra,#FFB54A)}[data-voice=error] .v-cut{display:inline}
+@keyframes v-rot{to{transform:rotate(1turn)}}
+
+.v-cap,.v-wake{position:absolute;top:0;height:var(--d);white-space:nowrap;text-shadow:0 0 .5rem var(--vid,#04070D),0 0 .125rem var(--vid,#04070D)}
+.v-cap{left:calc(50% + var(--d)/2 + .875rem);display:flex;flex-direction:column;justify-content:center;line-height:1.35}.v-cap b{font-weight:400}.v-cap small{font-size:.875rem;color:var(--abur,#93A7B8)}
+#voce kbd{font:inherit;padding:0 .375rem;box-shadow:inset 0 0 0 max(1px,.0625rem) var(--muchie,rgba(190,225,255,.22))}
+.v-wake{right:calc(50% + var(--d)/2 + 1.25rem);display:flex;align-items:center;gap:.75rem;font-size:.875rem;color:var(--abur,#93A7B8);pointer-events:auto}
+.v-wake>i{position:relative;flex:none;width:2rem;height:1rem;box-shadow:inset 0 0 0 max(1px,.0625rem) currentColor}.v-wake>i::before{content:"";position:absolute;left:.1875rem;top:.1875rem;width:.625rem;height:.625rem;background:currentColor;transition:transform .15s}
+.v-wake[aria-checked=true]>i{color:var(--cyan,#6FE3FF)}.v-wake[aria-checked=true]>i::before{transform:translateX(1rem)}
+html:not([data-voice=off]) .v-wake,.v-wake[hidden]{display:none}
+@media(min-width:900px){.narrow .v-wake span{display:none}}
+@media(hover:none) and (pointer:coarse){.v-cap small{display:none}}
+
+/* subtitrarea, ca la televizor: centrată, cu fond în spatele rândurilor, cel mult trei rânduri */
+.v-text,.v-msg{width:min(100% - 2*var(--safe-x,1.75rem),46rem);margin:0 auto 1.25rem!important;text-align:center}
+.v-text{opacity:0;transition:opacity .5s ease}.v-text.on{opacity:1}
+.v-om,.v-prev,.v-now,.v-msg{-webkit-box-decoration-break:clone;box-decoration-break:clone}
+.v-om{width:fit-content;margin:0 auto .5rem!important;padding:.125rem .625rem;color:var(--abur,#93A7B8);background:rgba(4,7,13,.6)}.v-om:empty{display:none}
+.v-el{font-size:1.5rem;line-height:1.5;text-wrap:balance}.v-prev,.v-now{padding:.1em .4em;background:rgba(4,7,13,.72)}.v-prev{color:var(--abur,#93A7B8)}.v-prev:empty,.v-now:empty{display:none}
+.v-msg{width:fit-content;max-width:min(100% - 2*var(--safe-x,1.75rem),38rem);padding:.5rem .875rem;font-size:1.25rem;line-height:1.4;color:var(--ambra,#FFB54A);background:rgba(4,7,13,.8);text-wrap:balance}.v-msg:empty{display:none}
+[data-voice=error] .v-text{display:none}
+.tv .v-el{font-size:2rem;line-height:1.45}.tv .v-om{font-size:1.25rem}.tv .v-text{width:min(100% - 2*var(--safe-x,4vw),50rem)}
+
+/* pe televizor, ca restul comenzilor: se mută încet, iar butonul se stinge când nu-l folosește nimeni; îndemnul „Say Hey, Flyer" rămâne citibil (plimba e în index.html) */
+@media(min-width:900px){.tv .v-bar{animation:plimba 720s linear infinite}.v-btn,.v-wake{transition:opacity .6s ease}.idle[data-voice=off] .v-btn{opacity:.6}.idle[data-voice=off] .v-wake{opacity:.3}}
+
+/* telefon: butonul deasupra comutatorului 3D/2D, cu subtitrarea în stânga lui; ambele urcă odată cu panoul de jos */
+@media(max-width:899.9px){
+#voce{--d:3.5rem;right:0;bottom:calc(var(--safe-y,1rem) + var(--sheet,0px) + var(--hit,2.75rem) + .75rem);transition:bottom .25s ease}
+.v-bar{display:flex;align-items:center;justify-content:flex-end;gap:.75rem;padding-right:var(--safe-x,1rem)}.v-btn{position:relative;left:auto;margin:0;order:3;flex:none}.v-cap,.v-wake{position:static}.v-cap{order:2}
+.v-cap small,[data-voice=off] #voce:not(.armed) .v-cap,.armed .v-wake span,.v-text.on~.v-bar .v-cap,.v-text.on~.v-bar .v-wake,.v-msg:not(:empty)~.v-bar .v-cap,.v-msg:not(:empty)~.v-bar .v-wake{display:none}
+.v-text,.v-msg{position:absolute;left:var(--safe-x,1rem);right:calc(var(--safe-x,1rem) + var(--d) + .75rem);bottom:0;width:auto;max-width:none;margin:0!important}
+.v-om{margin-bottom:.375rem!important}.v-el{font-size:1.125rem;line-height:1.45}.v-prev{display:none}.v-msg{font-size:1rem;text-align:left}
+}
+@media(prefers-reduced-motion:reduce){[data-voice=listening] .v-ring{transform:none}}

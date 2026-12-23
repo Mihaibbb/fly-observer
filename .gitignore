@@ -1,0 +1,6 @@
+cerul-acum.zip
+.DS_Store
+._*
+node_modules
+.vercel
+.env*
