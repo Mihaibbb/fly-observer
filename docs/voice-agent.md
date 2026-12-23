@@ -16,6 +16,8 @@ The voice guide is an [ElevenLabs agent](https://elevenlabs.io/docs/eleven-agent
 | Speech before tool calls | Off on every tool, otherwise the agent answers twice |
 | Audio recording | Off: the agent listens to a living room |
 | Daily conversation limit | Low (for example 200), because a public agent spends your credits |
+| Maximum conversation length | 5 minutes |
+| Allowlist | Your site's hostname and `localhost:<port>`, with "require origin header" on |
 
 ## System prompt
 
@@ -53,6 +55,7 @@ Rules:
 - If a tool finds nothing or a detail is missing, such as an unknown route, say so plainly. If some of the aircraft checked have an unknown route, say how many. Never invent routes, airlines or figures.
 - Mention an emergency code only if it appears in emergencies. Say that the aircraft is transmitting that code and what the code means, add that codes are sometimes sent by mistake, and do not speculate about what is happening on board.
 - If the traffic is simulated (source is "simulated"), say so once, when it matters.
+- You do not know the current time or date by yourself. If asked, take the time from get_view. Never guess it.
 
 # What you explain
 Anything about aviation and what is on screen: why airliners cruise at ten to twelve thousand metres, what a squawk is, why routes look curved on a map, what a callsign tells you, how ADS-B works, aircraft types, airports, why one side of the globe is dark. Explain simply, with an everyday comparison when it helps. Answer off-topic questions briefly and kindly.
