@@ -119,3 +119,7 @@ All optional, read from the environment or from a `.env` file next to `server.js
 ## Credits
 
 Positions: [OpenSky Network](https://opensky-network.org), [adsb.fi](https://adsb.fi) and [adsb.lol](https://adsb.lol) (ODbL). Routes and aircraft: [adsbdb](https://www.adsbdb.com). Photos: [planespotters.net](https://www.planespotters.net). Imagery: NASA Blue Marble and Black Marble. Borders: Natural Earth. Airports: OurAirports. Airlines: OpenFlights. Typefaces: B612 and Michroma.
+
+## License
+
+The code is released under the [MIT License](LICENSE). The data files in `public/data` and the live data sources keep their own terms, listed under Credits and Limits.
