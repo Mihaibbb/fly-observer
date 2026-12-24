@@ -145,20 +145,21 @@ const MAYBE = new RegExp(`^(?:(?:hey|hay|ay) (?:fires?|fryer|friar|fly|flowers?|
 const words = t => t.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 const wake = {
   Rec: self.SpeechRecognition || self.webkitSpeechRecognition, on: false, live: false, rec: null, fails: 0, timer: 0, calm: 0, rest: 0, given: false, // given: a renunțat pe pagina asta
-  // Implicit ascultă doar în modul televizor; în rest pornește după prima convorbire sau de la comutator, ca un vizitator să nu se trezească întrebat de microfon.
+  // Implicit ascultă peste tot, de la prima tastă sau apăsare (browserul cere atunci voie la microfon).
   // Ce s-a ales se ține minte: „1" pornită, „0" oprită de om, „n" browserul nu poate, „x" microfonul e refuzat (revine singură când e permis).
-  // Pe telefoanele cu Android nu pornește singură: acolo recunoașterea repornește la câteva secunde, cu un sunet de sistem.
+  // Excepție: pe telefoanele cu Android nu pornește singură decât în modul televizor: acolo recunoașterea repornește la câteva secunde, cu un sunet de sistem.
   get saved() { try { return localStorage.getItem('cer.heyflyer'); } catch { return null; } }, set saved(v) { try { localStorage.setItem('cer.heyflyer', v); } catch { } },
   init() {
-    if (!this.Rec || !self.isSecureContext) return; el('wake').hidden = false; this.turn(this.saved ? this.saved === '1' : this.tv);
-    new MutationObserver(() => { if (!this.saved && !this.given && this.on !== this.tv) this.turn(this.tv); }).observe(doc, { attributes: true, attributeFilter: ['class'] });
+    if (!this.Rec || !self.isSecureContext) return; el('wake').hidden = false; this.turn(this.saved ? this.saved === '1' : this.auto);
+    new MutationObserver(() => { if (!this.saved && !this.given && this.on !== this.auto) this.turn(this.auto); }).observe(doc, { attributes: true, attributeFilter: ['class'] });
     // browserul cere un gest înainte de microfon și sunet: ascultarea începe la prima tastă sau apăsare
     const GO = ['keydown', 'pointerup', 'click'], go = () => { if (!this.touched) return; for (const e of GO) removeEventListener(e, go, true); this.sync(); }; if (!this.touched) for (const e of GO) addEventListener(e, go, true);
   },
   get tv() { return doc.classList.contains('tv'); },
+  get auto() { return this.tv || !/Android/.test(navigator.userAgent); }, // pornită fără să fi fost aleasă
   get touched() { return navigator.userActivation?.hasBeenActive ?? true; },
   turn(on) { this.on = on; this.fails = 0; el('wake').setAttribute('aria-checked', on); this.sync(); },
-  allowed() { if (this.Rec && (this.saved === 'x' || !this.saved && (this.tv || !/Android/.test(navigator.userAgent)))) { this.saved = '1'; this.turn(true); } }, // o convorbire a pornit, deci microfonul e permis
+  allowed() { if (this.Rec && (this.saved === 'x' || !this.saved && this.auto)) { this.saved = '1'; this.turn(true); } }, // o convorbire a pornit, deci microfonul e permis
   lost(msg, why) { this.given = true; if (why) this.saved = why; this.turn(false); note(msg); },
   sync() {
     clearTimeout(this.timer); if (this.on && this.touched && voice.state === 'off' && !document.hidden) { if (!this.rec) this.timer = setTimeout(() => this.listen(), Math.max(this.fails ? Math.min(60000, 1000 * 2 ** this.fails) : 300, this.rest - now())); return; }

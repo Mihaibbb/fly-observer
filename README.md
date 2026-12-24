@@ -74,7 +74,7 @@ Things to know:
 
 - The voice runs on an [ElevenLabs agent](https://elevenlabs.io/docs/eleven-agents/overview). Every minute of conversation is billed to the ElevenLabs account that owns the agent. To use your own, follow [docs/voice-agent.md](docs/voice-agent.md) and set `ELEVENLABS_AGENT_ID`.
 - Browsers only allow the microphone on `localhost` or over https. On a plain `http://192.168…` address the guide will not start.
-- "Hey, Flyer" uses the browser's speech recognition (Chrome, Edge, Safari). It is on from the start in TV mode, where it begins listening after your first key press or click; elsewhere it turns on once you have used the voice guide, or from the switch next to the voice button. While it is on, the browser's speech service hears the room. The same switch turns it off.
+- "Hey, Flyer" uses the browser's speech recognition (Chrome, Edge, Safari). It is on from the start and begins listening after your first key press or click, when the browser asks for the microphone. On Android phones it is on from the start only in TV mode, because recognition there restarts every few seconds with a system sound; the switch next to the voice button turns it on. While it is on, the browser's speech service hears the room. The same switch turns it off, and the choice is remembered.
 
 ## Deploy to Vercel
 
